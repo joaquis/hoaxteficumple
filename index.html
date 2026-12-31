@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>hoaxteficumple — TV DJ</title>
   <link rel="stylesheet" href="style.css">
-  <!-- Firebase & QRCode -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -13,31 +12,30 @@
 <body>
 
 <div class="tv-layout">
-  <!-- Reproductor principal -->
   <div class="player-section">
     <div id="nowPlayingBar" class="now-playing-bar hidden">
       <span id="npUser">Sonando ahora</span>
       <h2 id="npTitle">Cargando...</h2>
     </div>
 
+    <!-- Botón flotante para activar sonido aunque ya haya un video en pantalla -->
+    <button id="startAudioBtn" class="btn btn-primary audio-unlock-btn">
+      🔊 Activar Sonido
+    </button>
+
     <div id="emptyStage" class="empty-stage">
       <h1>#hoaxteficumple</h1>
       <p style="font-size: 1.3rem; color: #ccc;">Escaneá el QR de la esquina y sumá tu tema a la fiesta 🎶</p>
-      <button id="startAudioBtn" class="btn btn-primary" style="max-width: 280px; margin-top: 24px;">
-        🔊 Activar Pantalla / Sonido
-      </button>
     </div>
 
     <div id="player"></div>
 
-    <!-- QR Siempre visible sobre los videos -->
     <div class="qr-overlay">
       <div id="qrcode"></div>
       <p>Pedí tu tema 📲</p>
     </div>
   </div>
 
-  <!-- Cola de reproducción y controles Admin -->
   <aside class="sidebar-queue">
     <div class="brand-header">
       <h3>hoax<span>teficumple</span></h3>
@@ -58,15 +56,15 @@
 </div>
 
 <script src="config.js"></script>
-<script src="https://www.youtube.com/iframe_api"></script>
 <script>
-  let player;
+  let player = null;
   let isPlayerReady = false;
   let isAdmin = false;
   let currentSongKey = null;
   let queueData = [];
+  let audioUnlocked = false;
 
-  // 1. Generar QR automático apuntando a pedir.html en tu mismo dominio de GitHub Pages
+  // 1. Generar QR automático apuntando a pedir.html
   const guestUrl = new URL('pedir.html', window.location.href).href;
   new QRCode(document.getElementById("qrcode"), {
     text: guestUrl,
@@ -77,16 +75,20 @@
     correctLevel: QRCode.CorrectLevel.M
   });
 
-  // 2. Inicializar API de YouTube
-  function onYouTubeIframeAPIReady() {
+  // 2. Inicializar reproductor de YouTube
+  function initYTPlayer() {
+    if (player) return;
     player = new YT.Player('player', {
       height: '100%',
       width: '100%',
       playerVars: {
         autoplay: 1,
+        mute: 1,
+        playsinline: 1,
         controls: 1,
         rel: 0,
-        modestbranding: 1
+        modestbranding: 1,
+        origin: window.location.origin
       },
       events: {
         'onReady': () => {
@@ -94,31 +96,52 @@
           checkAndPlayNext();
         },
         'onStateChange': (event) => {
-          // Cuando termina el video (0), pasar al siguiente
+          // Si queda pausado o sin arrancar (-1 o 2) al cargar tema nuevo, forzar play
+          if (event.data === YT.PlayerState.UNSTARTED || event.data === YT.PlayerState.CUED) {
+            player.playVideo();
+          }
           if (event.data === YT.PlayerState.ENDED) {
             finishCurrentSong();
           }
         },
-        'onError': () => {
-          // Si un video tiene bloqueo de inserción, salta automático al siguiente
-          finishCurrentSong();
+        'onError': (e) => {
+          document.getElementById('npUser').textContent = `Error YT (${e.data}) — Saltando...`;
+          setTimeout(finishCurrentSong, 2000);
         }
       }
     });
   }
 
-  // Botón inicial para desbloquear autoplay con sonido en navegadores
-  document.getElementById('startAudioBtn').addEventListener('click', () => {
-    document.getElementById('startAudioBtn').style.display = 'none';
-    if (player && currentSongKey) {
+  window.onYouTubeIframeAPIReady = initYTPlayer;
+
+  const tag = document.createElement('script');
+  tag.src = "https://www.youtube.com/iframe_api";
+  tag.onerror = () => {
+    alert("El navegador o una extensión bloqueó la API de YouTube.");
+  };
+  document.head.appendChild(tag);
+
+  const ytPoll = setInterval(() => {
+    if (window.YT && window.YT.Player) {
+      clearInterval(ytPoll);
+      initYTPlayer();
+    }
+  }, 300);
+
+  // Botón para desbloquear audio y reproducir con sonido toda la noche
+  const startAudioBtn = document.getElementById('startAudioBtn');
+  startAudioBtn.addEventListener('click', () => {
+    audioUnlocked = true;
+    startAudioBtn.classList.add('hidden');
+    if (player && isPlayerReady) {
       player.unMute();
+      player.setVolume(100);
       player.playVideo();
     }
   });
 
   // 3. Escuchar cambios en Firebase en tiempo real
-  const queueRef = db.ref('queue');
-  queueRef.on('value', (snapshot) => {
+  db.ref('queue').on('value', (snapshot) => {
     queueData = [];
     snapshot.forEach((child) => {
       queueData.push({ key: child.key, ...child.val() });
@@ -128,24 +151,34 @@
   });
 
   function checkAndPlayNext() {
-    if (!isPlayerReady) return;
-
     if (queueData.length === 0) {
       currentSongKey = null;
       document.getElementById('emptyStage').classList.remove('hidden');
       document.getElementById('nowPlayingBar').classList.add('hidden');
-      if (player.stopVideo) player.stopVideo();
+      if (player && isPlayerReady && player.stopVideo) player.stopVideo();
       return;
     }
 
     const firstSong = queueData[0];
-    if (currentSongKey !== firstSong.key) {
+    document.getElementById('emptyStage').classList.add('hidden');
+    document.getElementById('nowPlayingBar').classList.remove('hidden');
+    document.getElementById('npUser').textContent = `Pidió: ${firstSong.user}`;
+    document.getElementById('npTitle').textContent = firstSong.title || firstSong.videoId;
+
+    if (!audioUnlocked) {
+      startAudioBtn.classList.remove('hidden');
+    }
+
+    if (isPlayerReady && player && currentSongKey !== firstSong.key) {
       currentSongKey = firstSong.key;
-      document.getElementById('emptyStage').classList.add('hidden');
-      document.getElementById('nowPlayingBar').classList.remove('hidden');
-      document.getElementById('npUser').textContent = `Pidió: ${firstSong.user}`;
-      document.getElementById('npTitle').textContent = firstSong.title || firstSong.videoId;
+      if (!audioUnlocked) {
+        player.mute();
+      } else {
+        player.unMute();
+        player.setVolume(100);
+      }
       player.loadVideoById(firstSong.videoId);
+      player.playVideo();
     }
   }
 
