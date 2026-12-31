@@ -8,6 +8,20 @@
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <style>
+    .search-row {
+      display: flex;
+      gap: 8px;
+      margin: 10px 0 6px;
+    }
+    .search-row input[type="text"] {
+      margin: 0;
+      flex: 1;
+    }
+    .search-row .btn {
+      width: auto;
+      padding: 0 16px;
+      white-space: nowrap;
+    }
     .search-results {
       display: flex;
       flex-direction: column;
@@ -87,7 +101,7 @@
     <button id="saveNameBtn" class="btn btn-primary">Entrar a la fiesta 🎉</button>
   </div>
 
-  <!-- Paso 2: Panel de pedidos con buscador -->
+  <!-- Paso 2: Panel de pedidos (Búsqueda por nombre O link directo) -->
   <div id="djPanel" class="hidden">
     <div class="card ticket-banner">
       <div>
@@ -99,11 +113,15 @@
     </div>
 
     <div class="card">
-      <h3>Buscar canción o pegar link</h3>
+      <h3>Pedir canción</h3>
       <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px;">
-        Escribí el nombre del tema y artista (o pegá un link de YouTube):
+        Escribí el <strong>nombre del tema</strong> para ver sugerencias o pegá un <strong>link de YouTube</strong> y tocá <strong>Enviar</strong>:
       </p>
-      <input type="text" id="searchInput" placeholder="Ej: Charly García - Demoliendo hoteles" autocomplete="off">
+      
+      <div class="search-row">
+        <input type="text" id="searchInput" placeholder="Nombre del tema o link de YouTube..." autocomplete="off">
+        <button id="directSendBtn" class="btn btn-primary">Enviar 🚀</button>
+      </div>
       
       <div id="searchResults" class="search-results"></div>
       <div id="statusMsg" class="status-msg"></div>
@@ -122,11 +140,13 @@
   const MAX_TICKETS = 5;
   const RECHARGE_MS = 15 * 60 * 1000;
 
-  // Instancias públicas de búsqueda de YouTube (respaldo automático entre ellas)
+  // 5 instancias de respaldo en rotación para búsquedas sin límite diario
   const SEARCH_APIS = [
     "https://pipedapi.kavin.rocks",
     "https://pipedapi.adminforge.de",
-    "https://api.piped.private.coffee"
+    "https://api.piped.private.coffee",
+    "https://pipedapi.smnz.de",
+    "https://pipedapi.ducks.party"
   ];
 
   let userData = JSON.parse(localStorage.getItem('hoax_guest')) || {
@@ -138,6 +158,7 @@
   const registerCard = document.getElementById('registerCard');
   const djPanel = document.getElementById('djPanel');
   const searchInput = document.getElementById('searchInput');
+  const directSendBtn = document.getElementById('directSendBtn');
   const searchResults = document.getElementById('searchResults');
   const statusMsg = document.getElementById('statusMsg');
 
@@ -174,6 +195,7 @@
 
     if (userData.tickets <= 0) {
       searchInput.disabled = true;
+      directSendBtn.disabled = true;
       searchInput.placeholder = "Sin tickets (esperando recarga...)";
       searchResults.innerHTML = '';
       timerEl.classList.remove('hidden');
@@ -184,7 +206,8 @@
       timerEl.textContent = `Recarga en ${mins}:${secs < 10 ? '0' : ''}${secs} min`;
     } else {
       searchInput.disabled = false;
-      searchInput.placeholder = "Ej: Charly García - Demoliendo hoteles";
+      directSendBtn.disabled = false;
+      searchInput.placeholder = "Nombre del tema o link de YouTube...";
       timerEl.classList.add('hidden');
     }
   }
@@ -216,7 +239,29 @@
     }
   }
 
-  // Buscar sugerencias en tiempo real mientras escribe (debounce de 450ms)
+  // Botón "Enviar 🚀": sube link directo al instante o dispara la búsqueda por texto
+  directSendBtn.addEventListener('click', () => {
+    const val = searchInput.value.trim();
+    if (!val) return;
+
+    const directId = extractVideoID(val);
+    if (directId) {
+      addSongToQueue(directId, '');
+    } else {
+      searchResults.innerHTML = '<div class="search-hint">Buscando en YouTube... 🔎</div>';
+      searchYouTube(val);
+    }
+  });
+
+  // Enviar o buscar con Enter
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      directSendBtn.click();
+    }
+  });
+
+  // Autocompletar sugerencias mientras escribe
   let searchTimeout = null;
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimeout);
@@ -227,15 +272,14 @@
       return;
     }
 
-    // Si pegó un link directo de YouTube, ofrecer agregarlo al instante
     const directId = extractVideoID(query);
     if (directId) {
       searchResults.innerHTML = `
         <div class="result-item" onclick="addSongToQueue('${directId}', '')">
           <img class="result-thumb" src="https://i.ytimg.com/vi/${directId}/mqdefault.jpg">
           <div class="result-meta">
-            <div class="result-title">Link de YouTube detectado</div>
-            <div class="result-channel">Tocá acá para enviarlo a la pantalla 🚀</div>
+            <div class="result-title">Link de YouTube listo</div>
+            <div class="result-channel">Tocá acá o apretá "Enviar 🚀"</div>
           </div>
         </div>
       `;
@@ -260,11 +304,9 @@
           renderSuggestions(items);
           return;
         }
-      } catch (e) {
-        // Probar siguiente instancia si una falla
-      }
+      } catch (e) {}
     }
-    searchResults.innerHTML = '<div class="search-hint">No se pudieron cargar sugerencias. Probá pegar el link directo de YouTube arriba.</div>';
+    searchResults.innerHTML = '<div class="search-hint">No se cargaron sugerencias. Pegá el link de YouTube y tocá <strong>Enviar 🚀</strong>.</div>';
   }
 
   function renderSuggestions(items) {
@@ -293,6 +335,7 @@
 
     searchResults.innerHTML = '';
     searchInput.value = '';
+    directSendBtn.disabled = true;
     statusMsg.style.color = 'var(--secondary)';
     statusMsg.textContent = "Agregando tema a la cola...";
 
