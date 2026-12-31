@@ -7,6 +7,67 @@
   <link rel="stylesheet" href="style.css">
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <style>
+    .search-results {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+      max-height: 310px;
+      overflow-y: auto;
+    }
+    .result-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #1b1b27;
+      border: 1px solid #2c2c3e;
+      border-radius: 10px;
+      padding: 8px;
+      cursor: pointer;
+      transition: 0.15s;
+      text-align: left;
+    }
+    .result-item:hover, .result-item:active {
+      border-color: var(--secondary);
+      background: #222233;
+    }
+    .result-thumb {
+      width: 72px;
+      height: 54px;
+      border-radius: 6px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: #000;
+    }
+    .result-meta {
+      overflow: hidden;
+      flex: 1;
+    }
+    .result-title {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-main);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .result-channel {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .search-hint {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 10px 0;
+    }
+  </style>
 </head>
 <body>
 
@@ -26,7 +87,7 @@
     <button id="saveNameBtn" class="btn btn-primary">Entrar a la fiesta 🎉</button>
   </div>
 
-  <!-- Paso 2: Panel de pedidos -->
+  <!-- Paso 2: Panel de pedidos con buscador -->
   <div id="djPanel" class="hidden">
     <div class="card ticket-banner">
       <div>
@@ -38,16 +99,17 @@
     </div>
 
     <div class="card">
-      <h3>Sumar canción de YouTube</h3>
+      <h3>Buscar canción o pegar link</h3>
       <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px;">
-        Buscá el tema en YouTube, tocá <strong>Compartir > Copiar vínculo</strong> y pegalo acá:
+        Escribí el nombre del tema y artista (o pegá un link de YouTube):
       </p>
-      <input type="text" id="ytUrlInput" placeholder="https://youtu.be/...">
-      <button id="sendSongBtn" class="btn btn-primary">Enviar a la pantalla 🚀</button>
+      <input type="text" id="searchInput" placeholder="Ej: Charly García - Demoliendo hoteles" autocomplete="off">
+      
+      <div id="searchResults" class="search-results"></div>
       <div id="statusMsg" class="status-msg"></div>
     </div>
 
-    <!-- Lista en vivo para que vean qué sigue -->
+    <!-- Lista en vivo -->
     <div class="card">
       <h4 style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.85rem;">EN COLA AHORA</h4>
       <div id="mobileQueue" class="queue-list" style="max-height: 260px;"></div>
@@ -58,9 +120,15 @@
 <script src="config.js"></script>
 <script>
   const MAX_TICKETS = 5;
-  const RECHARGE_MS = 15 * 60 * 1000; // 15 minutos en milisegundos
+  const RECHARGE_MS = 15 * 60 * 1000;
 
-  // Estado guardado en el celular del invitado
+  // Instancias públicas de búsqueda de YouTube (respaldo automático entre ellas)
+  const SEARCH_APIS = [
+    "https://pipedapi.kavin.rocks",
+    "https://pipedapi.adminforge.de",
+    "https://api.piped.private.coffee"
+  ];
+
   let userData = JSON.parse(localStorage.getItem('hoax_guest')) || {
     name: '',
     tickets: MAX_TICKETS,
@@ -69,12 +137,14 @@
 
   const registerCard = document.getElementById('registerCard');
   const djPanel = document.getElementById('djPanel');
+  const searchInput = document.getElementById('searchInput');
+  const searchResults = document.getElementById('searchResults');
+  const statusMsg = document.getElementById('statusMsg');
 
   function saveUserData() {
     localStorage.setItem('hoax_guest', JSON.stringify(userData));
   }
 
-  // Verificar si ya pasaron los 15 minutos desde que se quedó en 0
   function checkTicketRecharge() {
     if (userData.tickets <= 0 && userData.emptyTimestamp) {
       const elapsed = Date.now() - userData.emptyTimestamp;
@@ -100,30 +170,28 @@
     document.getElementById('displayUser').textContent = userData.name;
     document.getElementById('ticketDisplay').textContent = `${userData.tickets} 🎟️`;
 
-    const sendBtn = document.getElementById('sendSongBtn');
     const timerEl = document.getElementById('cooldownTimer');
 
     if (userData.tickets <= 0) {
-      sendBtn.disabled = true;
-      sendBtn.textContent = "Sin tickets (esperando recarga)";
+      searchInput.disabled = true;
+      searchInput.placeholder = "Sin tickets (esperando recarga...)";
+      searchResults.innerHTML = '';
       timerEl.classList.remove('hidden');
-      
+
       const remaining = Math.max(0, RECHARGE_MS - (Date.now() - userData.emptyTimestamp));
       const mins = Math.floor(remaining / 60000);
       const secs = Math.floor((remaining % 60000) / 1000);
       timerEl.textContent = `Recarga en ${mins}:${secs < 10 ? '0' : ''}${secs} min`;
     } else {
-      sendBtn.disabled = false;
-      sendBtn.textContent = "Enviar a la pantalla 🚀";
+      searchInput.disabled = false;
+      searchInput.placeholder = "Ej: Charly García - Demoliendo hoteles";
       timerEl.classList.add('hidden');
     }
   }
 
-  // Actualizar reloj cada segundo
   setInterval(updateUI, 1000);
   updateUI();
 
-  // Guardar nombre
   document.getElementById('saveNameBtn').addEventListener('click', () => {
     const name = document.getElementById('usernameInput').value.trim();
     if (!name) return alert("Escribí tu nombre para entrar");
@@ -132,14 +200,12 @@
     updateUI();
   });
 
-  // Extraer ID de cualquier link de YouTube (normal, youtu.be, shorts, music)
   function extractVideoID(url) {
     const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
     const match = url.match(regExp);
     return match ? match[1] : null;
   }
 
-  // Obtener título real del video usando oEmbed (sin necesidad de API Key extra)
   async function fetchVideoTitle(videoId) {
     try {
       const res = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${videoId}`);
@@ -150,28 +216,88 @@
     }
   }
 
-  // Enviar canción
-  document.getElementById('sendSongBtn').addEventListener('click', async () => {
-    checkTicketRecharge();
-    if (userData.tickets <= 0) return;
+  // Buscar sugerencias en tiempo real mientras escribe (debounce de 450ms)
+  let searchTimeout = null;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimeout);
+    const query = searchInput.value.trim();
 
-    const urlInput = document.getElementById('ytUrlInput');
-    const statusMsg = document.getElementById('statusMsg');
-    const videoId = extractVideoID(urlInput.value.trim());
-
-    if (!videoId) {
-      statusMsg.style.color = 'var(--danger)';
-      statusMsg.textContent = "❌ Pegá un link válido de YouTube.";
+    if (!query) {
+      searchResults.innerHTML = '';
       return;
     }
 
-    const btn = document.getElementById('sendSongBtn');
-    btn.disabled = true;
-    btn.textContent = "Agregando...";
+    // Si pegó un link directo de YouTube, ofrecer agregarlo al instante
+    const directId = extractVideoID(query);
+    if (directId) {
+      searchResults.innerHTML = `
+        <div class="result-item" onclick="addSongToQueue('${directId}', '')">
+          <img class="result-thumb" src="https://i.ytimg.com/vi/${directId}/mqdefault.jpg">
+          <div class="result-meta">
+            <div class="result-title">Link de YouTube detectado</div>
+            <div class="result-channel">Tocá acá para enviarlo a la pantalla 🚀</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
 
-    const title = await fetchVideoTitle(videoId);
+    if (query.length < 3) return;
 
-    // Guardar en Firebase
+    searchResults.innerHTML = '<div class="search-hint">Buscando en YouTube... 🔎</div>';
+    searchTimeout = setTimeout(() => searchYouTube(query), 450);
+  });
+
+  async function searchYouTube(query) {
+    for (const baseUrl of SEARCH_APIS) {
+      try {
+        const res = await fetch(`${baseUrl}/search?q=${encodeURIComponent(query)}&filter=videos`);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const items = (data.items || []).filter(i => i.url && i.url.includes('/watch?v=')).slice(0, 6);
+
+        if (items.length > 0) {
+          renderSuggestions(items);
+          return;
+        }
+      } catch (e) {
+        // Probar siguiente instancia si una falla
+      }
+    }
+    searchResults.innerHTML = '<div class="search-hint">No se pudieron cargar sugerencias. Probá pegar el link directo de YouTube arriba.</div>';
+  }
+
+  function renderSuggestions(items) {
+    searchResults.innerHTML = '';
+    items.forEach(item => {
+      const videoId = item.url.split('v=')[1]?.substring(0, 11);
+      if (!videoId) return;
+
+      const div = document.createElement('div');
+      div.className = 'result-item';
+      div.onclick = () => addSongToQueue(videoId, item.title);
+      div.innerHTML = `
+        <img class="result-thumb" src="${item.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`}" alt="">
+        <div class="result-meta">
+          <div class="result-title">${item.title}</div>
+          <div class="result-channel">${item.uploaderName || 'YouTube'}</div>
+        </div>
+      `;
+      searchResults.appendChild(div);
+    });
+  }
+
+  async function addSongToQueue(videoId, knownTitle) {
+    checkTicketRecharge();
+    if (userData.tickets <= 0) return;
+
+    searchResults.innerHTML = '';
+    searchInput.value = '';
+    statusMsg.style.color = 'var(--secondary)';
+    statusMsg.textContent = "Agregando tema a la cola...";
+
+    const title = knownTitle || await fetchVideoTitle(videoId);
+
     await db.ref('queue').push({
       videoId: videoId,
       title: title,
@@ -179,22 +305,18 @@
       addedAt: Date.now()
     });
 
-    // Descontar ticket
     userData.tickets -= 1;
     if (userData.tickets === 0) {
       userData.emptyTimestamp = Date.now();
     }
     saveUserData();
 
-    urlInput.value = '';
-    statusMsg.style.color = 'var(--secondary)';
     statusMsg.textContent = `✅ ¡"${title}" ya está en la fila!`;
     updateUI();
-
     setTimeout(() => { statusMsg.textContent = ''; }, 4000);
-  });
+  }
 
-  // Mostrar cola en vivo en el celular
+  // Mostrar cola en vivo
   db.ref('queue').on('value', (snapshot) => {
     const mobileQueue = document.getElementById('mobileQueue');
     mobileQueue.innerHTML = '';
