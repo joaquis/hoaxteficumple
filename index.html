@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>hoaxteficumple — TV DJ</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Firebase & QRCode -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+<div class="tv-layout">
+  <!-- Reproductor principal -->
+  <div class="player-section">
+    <div id="nowPlayingBar" class="now-playing-bar hidden">
+      <span id="npUser">Sonando ahora</span>
+      <h2 id="npTitle">Cargando...</h2>
+    </div>
+
+    <div id="emptyStage" class="empty-stage">
+      <h1>#hoaxteficumple</h1>
+      <p style="font-size: 1.3rem; color: #ccc;">Escaneá el QR de la esquina y sumá tu tema a la fiesta 🎶</p>
+      <button id="startAudioBtn" class="btn btn-primary" style="max-width: 280px; margin-top: 24px;">
+        🔊 Activar Pantalla / Sonido
+      </button>
+    </div>
+
+    <div id="player"></div>
+
+    <!-- QR Siempre visible sobre los videos -->
+    <div class="qr-overlay">
+      <div id="qrcode"></div>
+      <p>Pedí tu tema 📲</p>
+    </div>
+  </div>
+
+  <!-- Cola de reproducción y controles Admin -->
+  <aside class="sidebar-queue">
+    <div class="brand-header">
+      <h3>hoax<span>teficumple</span></h3>
+      <button id="adminToggleBtn" class="btn btn-sm">🔒 Admin</button>
+    </div>
+
+    <div id="adminControls" class="admin-controls">
+      <button id="skipBtn" class="btn btn-sm btn-primary" style="flex:1;">⏭ Siguiente</button>
+      <button id="clearAllBtn" class="btn btn-sm btn-danger">🗑 Vaciar</button>
+    </div>
+
+    <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
+      PRÓXIMAS CANCIONES (<span id="queueCount">0</span>)
+    </div>
+
+    <div id="queueList" class="queue-list"></div>
+  </aside>
+</div>
+
+<script src="config.js"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+  let player;
+  let isPlayerReady = false;
+  let isAdmin = false;
+  let currentSongKey = null;
+  let queueData = [];
+
+  // 1. Generar QR automático apuntando a pedir.html en tu mismo dominio de GitHub Pages
+  const guestUrl = new URL('pedir.html', window.location.href).href;
+  new QRCode(document.getElementById("qrcode"), {
+    text: guestUrl,
+    width: 135,
+    height: 135,
+    colorDark: "#000000",
+    colorLight: "#ffffff",
+    correctLevel: QRCode.CorrectLevel.M
+  });
+
+  // 2. Inicializar API de YouTube
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+      height: '100%',
+      width: '100%',
+      playerVars: {
+        autoplay: 1,
+        controls: 1,
+        rel: 0,
+        modestbranding: 1
+      },
+      events: {
+        'onReady': () => {
+          isPlayerReady = true;
+          checkAndPlayNext();
+        },
+        'onStateChange': (event) => {
+          // Cuando termina el video (0), pasar al siguiente
+          if (event.data === YT.PlayerState.ENDED) {
+            finishCurrentSong();
+          }
+        },
+        'onError': () => {
+          // Si un video tiene bloqueo de inserción, salta automático al siguiente
+          finishCurrentSong();
+        }
+      }
+    });
+  }
+
+  // Botón inicial para desbloquear autoplay con sonido en navegadores
+  document.getElementById('startAudioBtn').addEventListener('click', () => {
+    document.getElementById('startAudioBtn').style.display = 'none';
+    if (player && currentSongKey) {
+      player.unMute();
+      player.playVideo();
+    }
+  });
+
+  // 3. Escuchar cambios en Firebase en tiempo real
+  const queueRef = db.ref('queue');
+  queueRef.on('value', (snapshot) => {
+    queueData = [];
+    snapshot.forEach((child) => {
+      queueData.push({ key: child.key, ...child.val() });
+    });
+    renderQueue();
+    checkAndPlayNext();
+  });
+
+  function checkAndPlayNext() {
+    if (!isPlayerReady) return;
+
+    if (queueData.length === 0) {
+      currentSongKey = null;
+      document.getElementById('emptyStage').classList.remove('hidden');
+      document.getElementById('nowPlayingBar').classList.add('hidden');
+      if (player.stopVideo) player.stopVideo();
+      return;
+    }
+
+    const firstSong = queueData[0];
+    if (currentSongKey !== firstSong.key) {
+      currentSongKey = firstSong.key;
+      document.getElementById('emptyStage').classList.add('hidden');
+      document.getElementById('nowPlayingBar').classList.remove('hidden');
+      document.getElementById('npUser').textContent = `Pidió: ${firstSong.user}`;
+      document.getElementById('npTitle').textContent = firstSong.title || firstSong.videoId;
+      player.loadVideoById(firstSong.videoId);
+    }
+  }
+
+  function finishCurrentSong() {
+    if (currentSongKey) {
+      db.ref('queue/' + currentSongKey).remove();
+    }
+  }
+
+  function removeSong(key) {
+    db.ref('queue/' + key).remove();
+  }
+
+  function renderQueue() {
+    const listEl = document.getElementById('queueList');
+    document.getElementById('queueCount').textContent = queueData.length;
+    listEl.innerHTML = '';
+
+    queueData.forEach((item, index) => {
+      const div = document.createElement('div');
+      div.className = 'queue-item' + (index === 0 ? ' playing' : '');
+      div.innerHTML = `
+        <div class="queue-info">
+          <div class="queue-title">${index === 0 ? '▶ ' : `${index + 1}. `}${item.title}</div>
+          <div class="queue-user">👤 ${item.user}</div>
+        </div>
+        ${isAdmin ? `<button class="btn btn-sm btn-danger" onclick="removeSong('${item.key}')">✕</button>` : ''}
+      `;
+      listEl.appendChild(div);
+    });
+  }
+
+  // 4. Modo Admin
+  document.getElementById('adminToggleBtn').addEventListener('click', () => {
+    if (isAdmin) {
+      isAdmin = false;
+      document.getElementById('adminControls').classList.remove('active');
+      document.getElementById('adminToggleBtn').textContent = '🔒 Admin';
+      renderQueue();
+      return;
+    }
+    const pass = prompt("Contraseña de Admin:");
+    if (pass === ADMIN_PASS) {
+      isAdmin = true;
+      document.getElementById('adminControls').classList.add('active');
+      document.getElementById('adminToggleBtn').textContent = '🔓 Salir Admin';
+      renderQueue();
+    } else if (pass !== null) {
+      alert("Contraseña incorrecta");
+    }
+  });
+
+  document.getElementById('skipBtn').addEventListener('click', finishCurrentSong);
+  document.getElementById('clearAllBtn').addEventListener('click', () => {
+    if (confirm("¿Borrar toda la lista de canciones?")) {
+      db.ref('queue').remove();
+    }
+  });
+</script>
+</body>
+</html>
