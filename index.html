@@ -35,7 +35,6 @@
     </div>
   </div>
 
-  <!-- Barra lateral con Menú, Buscador con límites de tickets y Lista -->
   <aside class="sidebar-queue">
     <nav class="top-nav">
       <a href="index.html" class="active">📺 Pantalla TV</a>
@@ -52,9 +51,7 @@
       <button id="clearAllBtn" class="btn btn-sm btn-danger">🗑 Vaciar</button>
     </div>
 
-    <!-- Apartado para pedir canciones desde index.html (con límite de 5 tickets excepto Admin) -->
     <div class="quick-add-box">
-      <!-- Registro rápido si no es Admin y todavía no puso nombre -->
       <div id="tvRegisterBox">
         <div style="font-size: 0.78rem; color: var(--secondary); font-weight: 700; margin-bottom: 6px;">
           PONÉ TU NOMBRE PARA PEDIR
@@ -65,7 +62,6 @@
         </div>
       </div>
 
-      <!-- Panel de búsqueda una vez registrado o en Modo Admin -->
       <div id="tvSearchBox" class="hidden">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
           <span id="tvUserStatus" style="font-size: 0.76rem; color: var(--text-muted);"></span>
@@ -102,11 +98,9 @@
   let queueData = [];
   let audioUnlocked = false;
 
-  // Recordar volumen elegido por vos
   let savedVolume = localStorage.getItem('hoax_tv_volume');
   savedVolume = savedVolume !== null ? Number(savedVolume) : null;
 
-  // Estado del usuario compartido con pedir.html para respetar los 5 tickets / 15 min
   let userData = JSON.parse(localStorage.getItem('hoax_guest')) || {
     name: '',
     tickets: MAX_TICKETS,
@@ -136,7 +130,6 @@
     "https://pipedapi.ducks.party"
   ];
 
-  // 1. Generar QR automático apuntando a pedir.html
   const guestUrl = new URL('pedir.html', window.location.href).href;
   new QRCode(document.getElementById("qrcode"), {
     text: guestUrl,
@@ -147,12 +140,12 @@
     correctLevel: QRCode.CorrectLevel.M
   });
 
-  // 2. Inicializar reproductor de YouTube
   function initYTPlayer() {
     if (player) return;
     player = new YT.Player('player', {
       height: '100%',
       width: '100%',
+      host: 'https://www.youtube-nocookie.com',
       playerVars: {
         autoplay: 1,
         mute: 1,
@@ -199,7 +192,6 @@
     }
   }, 300);
 
-  // Guardar volumen ajustado manualmente
   setInterval(() => {
     if (player && isPlayerReady && audioUnlocked && typeof player.getVolume === 'function') {
       const currentVol = player.getVolume();
@@ -223,7 +215,6 @@
     }
   });
 
-  // 3. Escuchar cambios en Firebase en tiempo real
   db.ref('queue').on('value', (snapshot) => {
     queueData = [];
     snapshot.forEach((child) => {
@@ -296,7 +287,6 @@
     });
   }
 
-  // 4. Actualizar UI de tickets / Admin en la barra lateral
   const tvRegisterBox = document.getElementById('tvRegisterBox');
   const tvSearchBox = document.getElementById('tvSearchBox');
   const tvUserStatus = document.getElementById('tvUserStatus');
@@ -308,7 +298,6 @@
   const tvStatusMsg = document.getElementById('tvStatusMsg');
 
   function updateTVUserUI() {
-    // Sincronizar por si pidió desde pedir.html en otra pestaña
     const stored = JSON.parse(localStorage.getItem('hoax_guest'));
     if (stored) userData = stored;
     checkTicketRecharge();
@@ -366,7 +355,6 @@
     updateTVUserUI();
   });
 
-  // 5. Modo Admin
   document.getElementById('adminToggleBtn').addEventListener('click', () => {
     if (isAdmin) {
       isAdmin = false;
@@ -395,7 +383,6 @@
     }
   });
 
-  // 6. Buscador y link directo integrado en la TV
   function extractVideoID(url) {
     const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
     const match = url.match(regExp);
