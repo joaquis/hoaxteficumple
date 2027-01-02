@@ -35,7 +35,7 @@
     </div>
   </div>
 
-  <!-- Barra lateral con Menú, Buscador directo y Lista -->
+  <!-- Barra lateral con Menú, Buscador con límites de tickets y Lista -->
   <aside class="sidebar-queue">
     <nav class="top-nav">
       <a href="index.html" class="active">📺 Pantalla TV</a>
@@ -52,17 +52,34 @@
       <button id="clearAllBtn" class="btn btn-sm btn-danger">🗑 Vaciar</button>
     </div>
 
-    <!-- Apartado para pedir canciones directo desde la TV -->
+    <!-- Apartado para pedir canciones desde index.html (con límite de 5 tickets excepto Admin) -->
     <div class="quick-add-box">
-      <div style="font-size: 0.78rem; color: var(--secondary); font-weight: 700; margin-bottom: 6px;">
-        SUMAR TEMA A LA COLA
+      <!-- Registro rápido si no es Admin y todavía no puso nombre -->
+      <div id="tvRegisterBox">
+        <div style="font-size: 0.78rem; color: var(--secondary); font-weight: 700; margin-bottom: 6px;">
+          PONÉ TU NOMBRE PARA PEDIR
+        </div>
+        <div class="search-row">
+          <input type="text" id="tvUsernameInput" placeholder="Tu nombre..." maxlength="22">
+          <button id="tvSaveNameBtn" class="btn btn-primary">Entrar</button>
+        </div>
       </div>
-      <div class="search-row">
-        <input type="text" id="tvSearchInput" placeholder="Buscar tema o pegar link..." autocomplete="off">
-        <button id="tvDirectSendBtn" class="btn btn-primary">➕</button>
+
+      <!-- Panel de búsqueda una vez registrado o en Modo Admin -->
+      <div id="tvSearchBox" class="hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <span id="tvUserStatus" style="font-size: 0.76rem; color: var(--text-muted);"></span>
+          <span id="tvTicketBadge" style="font-size: 0.78rem; font-weight: 700; color: var(--secondary);">5 🎟️</span>
+        </div>
+        <div id="tvCooldownTimer" class="timer-box hidden" style="margin-bottom: 6px; font-size: 0.78rem;"></div>
+
+        <div class="search-row">
+          <input type="text" id="tvSearchInput" placeholder="Buscar tema o pegar link..." autocomplete="off">
+          <button id="tvDirectSendBtn" class="btn btn-primary">➕</button>
+        </div>
+        <div id="tvSearchResults" class="search-results"></div>
+        <div id="tvStatusMsg" class="status-msg"></div>
       </div>
-      <div id="tvSearchResults" class="search-results"></div>
-      <div id="tvStatusMsg" class="status-msg"></div>
     </div>
 
     <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; font-weight: 700;">
@@ -75,6 +92,9 @@
 
 <script src="config.js"></script>
 <script>
+  const MAX_TICKETS = 5;
+  const RECHARGE_MS = 15 * 60 * 1000;
+
   let player = null;
   let isPlayerReady = false;
   let isAdmin = false;
@@ -82,9 +102,31 @@
   let queueData = [];
   let audioUnlocked = false;
 
-  // Recordar el último volumen elegido por vos en el reproductor (sin forzar 100)
+  // Recordar volumen elegido por vos
   let savedVolume = localStorage.getItem('hoax_tv_volume');
   savedVolume = savedVolume !== null ? Number(savedVolume) : null;
+
+  // Estado del usuario compartido con pedir.html para respetar los 5 tickets / 15 min
+  let userData = JSON.parse(localStorage.getItem('hoax_guest')) || {
+    name: '',
+    tickets: MAX_TICKETS,
+    emptyTimestamp: null
+  };
+
+  function saveUserData() {
+    localStorage.setItem('hoax_guest', JSON.stringify(userData));
+  }
+
+  function checkTicketRecharge() {
+    if (userData.tickets <= 0 && userData.emptyTimestamp) {
+      const elapsed = Date.now() - userData.emptyTimestamp;
+      if (elapsed >= RECHARGE_MS) {
+        userData.tickets = MAX_TICKETS;
+        userData.emptyTimestamp = null;
+        saveUserData();
+      }
+    }
+  }
 
   const SEARCH_APIS = [
     "https://pipedapi.kavin.rocks",
@@ -157,7 +199,7 @@
     }
   }, 300);
 
-  // Guardar cualquier cambio de volumen que hagas manualmente en la barra del video
+  // Guardar volumen ajustado manualmente
   setInterval(() => {
     if (player && isPlayerReady && audioUnlocked && typeof player.getVolume === 'function') {
       const currentVol = player.getVolume();
@@ -254,13 +296,84 @@
     });
   }
 
-  // 4. Modo Admin
+  // 4. Actualizar UI de tickets / Admin en la barra lateral
+  const tvRegisterBox = document.getElementById('tvRegisterBox');
+  const tvSearchBox = document.getElementById('tvSearchBox');
+  const tvUserStatus = document.getElementById('tvUserStatus');
+  const tvTicketBadge = document.getElementById('tvTicketBadge');
+  const tvCooldownTimer = document.getElementById('tvCooldownTimer');
+  const tvSearchInput = document.getElementById('tvSearchInput');
+  const tvDirectSendBtn = document.getElementById('tvDirectSendBtn');
+  const tvSearchResults = document.getElementById('tvSearchResults');
+  const tvStatusMsg = document.getElementById('tvStatusMsg');
+
+  function updateTVUserUI() {
+    // Sincronizar por si pidió desde pedir.html en otra pestaña
+    const stored = JSON.parse(localStorage.getItem('hoax_guest'));
+    if (stored) userData = stored;
+    checkTicketRecharge();
+
+    if (isAdmin) {
+      tvRegisterBox.classList.add('hidden');
+      tvSearchBox.classList.remove('hidden');
+      tvUserStatus.innerHTML = `Modo: <strong style="color:var(--secondary);">Admin</strong>`;
+      tvTicketBadge.textContent = `∞ 🎟️`;
+      tvCooldownTimer.classList.add('hidden');
+      tvSearchInput.disabled = false;
+      tvDirectSendBtn.disabled = false;
+      tvSearchInput.placeholder = "Buscar tema o pegar link...";
+      return;
+    }
+
+    if (!userData.name) {
+      tvRegisterBox.classList.remove('hidden');
+      tvSearchBox.classList.add('hidden');
+      return;
+    }
+
+    tvRegisterBox.classList.add('hidden');
+    tvSearchBox.classList.remove('hidden');
+    tvUserStatus.innerHTML = `Hola, <strong style="color:#fff;">${userData.name}</strong>`;
+    tvTicketBadge.textContent = `${userData.tickets} 🎟️`;
+
+    if (userData.tickets <= 0) {
+      tvSearchInput.disabled = true;
+      tvDirectSendBtn.disabled = true;
+      tvSearchInput.placeholder = "Sin tickets...";
+      tvSearchResults.innerHTML = '';
+      tvCooldownTimer.classList.remove('hidden');
+
+      const remaining = Math.max(0, RECHARGE_MS - (Date.now() - userData.emptyTimestamp));
+      const mins = Math.floor(remaining / 60000);
+      const secs = Math.floor((remaining % 60000) / 1000);
+      tvCooldownTimer.textContent = `Recarga en ${mins}:${secs < 10 ? '0' : ''}${secs} min`;
+    } else {
+      tvSearchInput.disabled = false;
+      tvDirectSendBtn.disabled = false;
+      tvSearchInput.placeholder = "Buscar tema o pegar link...";
+      tvCooldownTimer.classList.add('hidden');
+    }
+  }
+
+  setInterval(updateTVUserUI, 1000);
+  updateTVUserUI();
+
+  document.getElementById('tvSaveNameBtn').addEventListener('click', () => {
+    const name = document.getElementById('tvUsernameInput').value.trim();
+    if (!name) return alert("Escribí tu nombre para pedir");
+    userData.name = name;
+    saveUserData();
+    updateTVUserUI();
+  });
+
+  // 5. Modo Admin
   document.getElementById('adminToggleBtn').addEventListener('click', () => {
     if (isAdmin) {
       isAdmin = false;
       document.getElementById('adminControls').classList.remove('active');
       document.getElementById('adminToggleBtn').textContent = '🔒 Admin';
       renderQueue();
+      updateTVUserUI();
       return;
     }
     const pass = prompt("Contraseña de Admin:");
@@ -269,6 +382,7 @@
       document.getElementById('adminControls').classList.add('active');
       document.getElementById('adminToggleBtn').textContent = '🔓 Salir Admin';
       renderQueue();
+      updateTVUserUI();
     } else if (pass !== null) {
       alert("Contraseña incorrecta");
     }
@@ -281,12 +395,7 @@
     }
   });
 
-  // 5. Buscador y link directo integrado en la TV
-  const tvSearchInput = document.getElementById('tvSearchInput');
-  const tvDirectSendBtn = document.getElementById('tvDirectSendBtn');
-  const tvSearchResults = document.getElementById('tvSearchResults');
-  const tvStatusMsg = document.getElementById('tvStatusMsg');
-
+  // 6. Buscador y link directo integrado en la TV
   function extractVideoID(url) {
     const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
     const match = url.match(regExp);
@@ -384,19 +493,35 @@
   }
 
   async function addSongFromTV(videoId, knownTitle) {
+    if (!isAdmin) {
+      checkTicketRecharge();
+      if (userData.tickets <= 0) return;
+    }
+
     tvSearchResults.innerHTML = '';
     tvSearchInput.value = '';
     tvStatusMsg.textContent = "Agregando...";
 
     const title = knownTitle || await fetchVideoTitle(videoId);
+    const senderName = isAdmin ? "Joaco (Admin)" : userData.name;
+
     await db.ref('queue').push({
       videoId: videoId,
       title: title,
-      user: "Joaco (DJ)",
+      user: senderName,
       addedAt: Date.now()
     });
 
+    if (!isAdmin) {
+      userData.tickets -= 1;
+      if (userData.tickets === 0) {
+        userData.emptyTimestamp = Date.now();
+      }
+      saveUserData();
+    }
+
     tvStatusMsg.textContent = `✅ Sumado: ${title}`;
+    updateTVUserUI();
     setTimeout(() => { tvStatusMsg.textContent = ''; }, 3000);
   }
 </script>
