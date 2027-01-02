@@ -2,9 +2,10 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Pedí tu canción — hoaxteficumple</title>
-<link rel="stylesheet" href="style.css?v=5">  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 </head>
 <body>
@@ -106,6 +107,8 @@
   }
 
   function updateUI() {
+    const stored = JSON.parse(localStorage.getItem('hoax_guest'));
+    if (stored) userData = stored;
     checkTicketRecharge();
 
     if (!userData.name) {
