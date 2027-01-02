@@ -18,7 +18,6 @@
       <h2 id="npTitle">Cargando...</h2>
     </div>
 
-    <!-- Botón flotante para activar sonido aunque ya haya un video en pantalla -->
     <button id="startAudioBtn" class="btn btn-primary audio-unlock-btn">
       🔊 Activar Sonido
     </button>
@@ -36,7 +35,13 @@
     </div>
   </div>
 
+  <!-- Barra lateral con Menú, Buscador directo y Lista -->
   <aside class="sidebar-queue">
+    <nav class="top-nav">
+      <a href="index.html" class="active">📺 Pantalla TV</a>
+      <a href="pedir.html">📲 Pedir (Invitados)</a>
+    </nav>
+
     <div class="brand-header">
       <h3>hoax<span>teficumple</span></h3>
       <button id="adminToggleBtn" class="btn btn-sm">🔒 Admin</button>
@@ -47,7 +52,20 @@
       <button id="clearAllBtn" class="btn btn-sm btn-danger">🗑 Vaciar</button>
     </div>
 
-    <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
+    <!-- Apartado para pedir canciones directo desde la TV -->
+    <div class="quick-add-box">
+      <div style="font-size: 0.78rem; color: var(--secondary); font-weight: 700; margin-bottom: 6px;">
+        SUMAR TEMA A LA COLA
+      </div>
+      <div class="search-row">
+        <input type="text" id="tvSearchInput" placeholder="Buscar tema o pegar link..." autocomplete="off">
+        <button id="tvDirectSendBtn" class="btn btn-primary">➕</button>
+      </div>
+      <div id="tvSearchResults" class="search-results"></div>
+      <div id="tvStatusMsg" class="status-msg"></div>
+    </div>
+
+    <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; font-weight: 700;">
       PRÓXIMAS CANCIONES (<span id="queueCount">0</span>)
     </div>
 
@@ -63,6 +81,18 @@
   let currentSongKey = null;
   let queueData = [];
   let audioUnlocked = false;
+
+  // Recordar el último volumen elegido por vos en el reproductor (sin forzar 100)
+  let savedVolume = localStorage.getItem('hoax_tv_volume');
+  savedVolume = savedVolume !== null ? Number(savedVolume) : null;
+
+  const SEARCH_APIS = [
+    "https://pipedapi.kavin.rocks",
+    "https://pipedapi.adminforge.de",
+    "https://api.piped.private.coffee",
+    "https://pipedapi.smnz.de",
+    "https://pipedapi.ducks.party"
+  ];
 
   // 1. Generar QR automático apuntando a pedir.html
   const guestUrl = new URL('pedir.html', window.location.href).href;
@@ -93,10 +123,12 @@
       events: {
         'onReady': () => {
           isPlayerReady = true;
+          if (savedVolume !== null) {
+            player.setVolume(savedVolume);
+          }
           checkAndPlayNext();
         },
         'onStateChange': (event) => {
-          // Si queda pausado o sin arrancar (-1 o 2) al cargar tema nuevo, forzar play
           if (event.data === YT.PlayerState.UNSTARTED || event.data === YT.PlayerState.CUED) {
             player.playVideo();
           }
@@ -116,9 +148,6 @@
 
   const tag = document.createElement('script');
   tag.src = "https://www.youtube.com/iframe_api";
-  tag.onerror = () => {
-    alert("El navegador o una extensión bloqueó la API de YouTube.");
-  };
   document.head.appendChild(tag);
 
   const ytPoll = setInterval(() => {
@@ -128,14 +157,26 @@
     }
   }, 300);
 
-  // Botón para desbloquear audio y reproducir con sonido toda la noche
+  // Guardar cualquier cambio de volumen que hagas manualmente en la barra del video
+  setInterval(() => {
+    if (player && isPlayerReady && audioUnlocked && typeof player.getVolume === 'function') {
+      const currentVol = player.getVolume();
+      if (typeof currentVol === 'number' && currentVol !== savedVolume) {
+        savedVolume = currentVol;
+        localStorage.setItem('hoax_tv_volume', savedVolume);
+      }
+    }
+  }, 1000);
+
   const startAudioBtn = document.getElementById('startAudioBtn');
   startAudioBtn.addEventListener('click', () => {
     audioUnlocked = true;
     startAudioBtn.classList.add('hidden');
     if (player && isPlayerReady) {
       player.unMute();
-      player.setVolume(100);
+      if (savedVolume !== null) {
+        player.setVolume(savedVolume);
+      }
       player.playVideo();
     }
   });
@@ -175,7 +216,9 @@
         player.mute();
       } else {
         player.unMute();
-        player.setVolume(100);
+        if (savedVolume !== null) {
+          player.setVolume(savedVolume);
+        }
       }
       player.loadVideoById(firstSong.videoId);
       player.playVideo();
@@ -237,6 +280,125 @@
       db.ref('queue').remove();
     }
   });
+
+  // 5. Buscador y link directo integrado en la TV
+  const tvSearchInput = document.getElementById('tvSearchInput');
+  const tvDirectSendBtn = document.getElementById('tvDirectSendBtn');
+  const tvSearchResults = document.getElementById('tvSearchResults');
+  const tvStatusMsg = document.getElementById('tvStatusMsg');
+
+  function extractVideoID(url) {
+    const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
+    const match = url.match(regExp);
+    return match ? match[1] : null;
+  }
+
+  async function fetchVideoTitle(videoId) {
+    try {
+      const res = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${videoId}`);
+      const data = await res.json();
+      return data.title || `Video (${videoId})`;
+    } catch {
+      return `Tema de YouTube (${videoId})`;
+    }
+  }
+
+  tvDirectSendBtn.addEventListener('click', () => {
+    const val = tvSearchInput.value.trim();
+    if (!val) return;
+    const directId = extractVideoID(val);
+    if (directId) {
+      addSongFromTV(directId, '');
+    } else {
+      tvSearchResults.innerHTML = '<div class="search-hint">Buscando... 🔎</div>';
+      searchYouTubeTV(val);
+    }
+  });
+
+  tvSearchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      tvDirectSendBtn.click();
+    }
+  });
+
+  let tvSearchTimeout = null;
+  tvSearchInput.addEventListener('input', () => {
+    clearTimeout(tvSearchTimeout);
+    const query = tvSearchInput.value.trim();
+    if (!query) {
+      tvSearchResults.innerHTML = '';
+      return;
+    }
+    const directId = extractVideoID(query);
+    if (directId) {
+      tvSearchResults.innerHTML = `
+        <div class="result-item" onclick="addSongFromTV('${directId}', '')">
+          <img class="result-thumb" src="https://i.ytimg.com/vi/${directId}/mqdefault.jpg">
+          <div class="result-meta">
+            <div class="result-title">Link de YouTube listo</div>
+            <div class="result-channel">Tocá acá o apretá ➕</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+    if (query.length < 3) return;
+    tvSearchResults.innerHTML = '<div class="search-hint">Buscando... 🔎</div>';
+    tvSearchTimeout = setTimeout(() => searchYouTubeTV(query), 450);
+  });
+
+  async function searchYouTubeTV(query) {
+    for (const baseUrl of SEARCH_APIS) {
+      try {
+        const res = await fetch(`${baseUrl}/search?q=${encodeURIComponent(query)}&filter=videos`);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const items = (data.items || []).filter(i => i.url && i.url.includes('/watch?v=')).slice(0, 5);
+        if (items.length > 0) {
+          renderTVSuggestions(items);
+          return;
+        }
+      } catch (e) {}
+    }
+    tvSearchResults.innerHTML = '<div class="search-hint">No cargaron sugerencias. Pegá el link y tocá ➕.</div>';
+  }
+
+  function renderTVSuggestions(items) {
+    tvSearchResults.innerHTML = '';
+    items.forEach(item => {
+      const videoId = item.url.split('v=')[1]?.substring(0, 11);
+      if (!videoId) return;
+      const div = document.createElement('div');
+      div.className = 'result-item';
+      div.onclick = () => addSongFromTV(videoId, item.title);
+      div.innerHTML = `
+        <img class="result-thumb" src="${item.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`}" alt="">
+        <div class="result-meta">
+          <div class="result-title">${item.title}</div>
+          <div class="result-channel">${item.uploaderName || 'YouTube'}</div>
+        </div>
+      `;
+      tvSearchResults.appendChild(div);
+    });
+  }
+
+  async function addSongFromTV(videoId, knownTitle) {
+    tvSearchResults.innerHTML = '';
+    tvSearchInput.value = '';
+    tvStatusMsg.textContent = "Agregando...";
+
+    const title = knownTitle || await fetchVideoTitle(videoId);
+    await db.ref('queue').push({
+      videoId: videoId,
+      title: title,
+      user: "Joaco (DJ)",
+      addedAt: Date.now()
+    });
+
+    tvStatusMsg.textContent = `✅ Sumado: ${title}`;
+    setTimeout(() => { tvStatusMsg.textContent = ''; }, 3000);
+  }
 </script>
 </body>
 </html>
