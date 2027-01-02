@@ -118,7 +118,6 @@ html, body {
   50% { box-shadow: 0 0 26px rgba(0, 245, 212, 0.7); }
 }
 
-/* QR Flotante SIEMPRE visible sobre el video en PC / TV */
 .qr-overlay {
   position: absolute;
   bottom: 24px;
@@ -183,7 +182,6 @@ html, body {
   text-overflow: ellipsis;
 }
 
-/* Barra lateral de cola + buscador rápido */
 .sidebar-queue {
   background: var(--card-bg);
   border-left: 1px solid #232332;
@@ -417,6 +415,8 @@ input[type="text"] {
   color: #fff;
   font-size: 16px;
   margin: 10px 0 14px;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 input[type="text"]:focus {
@@ -433,6 +433,8 @@ input[type="text"]:focus {
   font-weight: 700;
   cursor: pointer;
   transition: 0.2s;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .btn-primary {
@@ -470,116 +472,4 @@ input[type="text"]:focus {
   font-size: 0.82rem;
   text-align: center;
   color: var(--secondary);
-}
-
-/* =========================================================
-   1) CELULAR EN VERTICAL (PORTRAIT): Video 16:9 arriba + Cola abajo
-   ========================================================= */
-@media (max-width: 900px) and (orientation: portrait) {
-  .tv-layout {
-    display: flex;
-    flex-direction: column;
-    height: auto;
-    min-height: 100vh;
-    overflow: visible;
-  }
-
-  .player-section {
-    width: 100%;
-    height: 56.25vw; /* Proporción exacta 16:9 igual que YouTube mobile */
-    min-height: 210px;
-    position: sticky;
-    top: 0;
-    z-index: 45;
-    border-bottom: 1px solid #252536;
-  }
-
-  .empty-stage {
-    padding: 1rem;
-  }
-
-  .empty-stage h1 {
-    font-size: 1.7rem;
-    margin-bottom: 0.3rem;
-  }
-
-  .empty-stage p {
-    font-size: 0.88rem !important;
-  }
-
-  .now-playing-bar {
-    top: 8px;
-    left: 8px;
-    padding: 6px 10px;
-    max-width: 60%;
-  }
-
-  .now-playing-bar span {
-    font-size: 0.65rem;
-  }
-
-  .now-playing-bar h2 {
-    font-size: 0.85rem;
-  }
-
-  .audio-unlock-btn {
-    top: 8px;
-    right: 8px;
-    padding: 7px 12px !important;
-    font-size: 0.78rem;
-  }
-
-  .qr-overlay {
-    display: none !important;
-  }
-
-  .sidebar-queue {
-    width: 100%;
-    height: auto;
-    min-height: calc(100vh - 56.25vw);
-    border-left: none;
-    padding: 14px 14px 48px;
-    overflow: visible;
-  }
-
-  .queue-list {
-    overflow: visible;
-    max-height: none;
-  }
-}
-
-/* =========================================================
-   2) CELULAR EN HORIZONTAL (LANDSCAPE): Video pantalla completa
-   ========================================================= */
-@media (max-width: 950px) and (orientation: landscape) {
-  .tv-layout {
-    display: block;
-    height: 100vh;
-    overflow: hidden;
-  }
-
-  .player-section {
-    position: fixed;
-    inset: 0;
-    width: 100vw;
-    height: 100vh;
-    z-index: 100;
-  }
-
-  .qr-overlay,
-  .sidebar-queue {
-    display: none !important;
-  }
-
-  .now-playing-bar {
-    top: 12px;
-    left: 12px;
-    padding: 6px 12px;
-    max-width: 65%;
-  }
-
-  .audio-unlock-btn {
-    top: 12px;
-    right: 12px;
-  }
 }
