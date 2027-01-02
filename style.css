@@ -24,10 +24,44 @@ body {
   min-height: 100vh;
 }
 
+/* --- MENÚ DE NAVEGACIÓN ENTRE PÁGINAS --- */
+.top-nav {
+  display: flex;
+  gap: 8px;
+  background: #0d0d14;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid #232334;
+  margin-bottom: 14px;
+}
+
+.top-nav a {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: var(--text-muted);
+  transition: 0.2s;
+}
+
+.top-nav a:hover {
+  color: var(--text-main);
+  background: #1b1b27;
+}
+
+.top-nav a.active {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 2px 10px var(--accent-glow);
+}
+
 /* --- VISTA TV / ADMIN --- */
 .tv-layout {
   display: grid;
-  grid-template-columns: 1fr 360px;
+  grid-template-columns: 1fr 390px;
   height: 100vh;
   overflow: hidden;
 }
@@ -59,7 +93,6 @@ body {
   margin-bottom: 1rem;
 }
 
-/* Botón flotante para activar sonido */
 .audio-unlock-btn {
   position: absolute;
   top: 20px;
@@ -135,27 +168,28 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Barra lateral de cola */
+/* Barra lateral de cola + buscador rápido */
 .sidebar-queue {
   background: var(--card-bg);
   border-left: 1px solid #232332;
   display: flex;
   flex-direction: column;
-  padding: 20px;
+  padding: 16px;
   height: 100vh;
+  overflow: hidden;
 }
 
 .brand-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-bottom: 16px;
+  padding-bottom: 12px;
   border-bottom: 1px solid #252536;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .brand-header h3 {
-  font-size: 1.3rem;
+  font-size: 1.25rem;
   letter-spacing: -0.5px;
 }
 
@@ -166,11 +200,105 @@ body {
 .admin-controls {
   display: none;
   gap: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .admin-controls.active {
   display: flex;
+}
+
+.quick-add-box {
+  background: #181824;
+  border: 1px solid #28283b;
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 12px;
+}
+
+.search-row {
+  display: flex;
+  gap: 6px;
+}
+
+.search-row input[type="text"] {
+  margin: 0;
+  flex: 1;
+  padding: 10px 12px;
+  font-size: 0.9rem;
+}
+
+.search-row .btn {
+  width: auto;
+  padding: 0 14px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.result-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #13131c;
+  border: 1px solid #2c2c3e;
+  border-radius: 8px;
+  padding: 6px;
+  cursor: pointer;
+  transition: 0.15s;
+  text-align: left;
+}
+
+.result-item:hover, .result-item:active {
+  border-color: var(--secondary);
+  background: #222233;
+}
+
+.result-thumb {
+  width: 60px;
+  height: 45px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #000;
+}
+
+.result-meta {
+  overflow: hidden;
+  flex: 1;
+}
+
+.result-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.result-channel {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 8px 0;
 }
 
 .queue-list {
@@ -178,12 +306,12 @@ body {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .queue-item {
   background: #1b1b27;
-  padding: 12px;
+  padding: 10px 12px;
   border-radius: 10px;
   display: flex;
   justify-content: space-between;
@@ -202,7 +330,7 @@ body {
 }
 
 .queue-title {
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -210,21 +338,21 @@ body {
 }
 
 .queue-user {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
-  margin-top: 3px;
+  margin-top: 2px;
 }
 
 /* --- VISTA INVITADOS (MOBILE) --- */
 .mobile-container {
   max-width: 480px;
   margin: 0 auto;
-  padding: 24px 18px 60px;
+  padding: 18px 16px 60px;
 }
 
 .mobile-header {
   text-align: center;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .mobile-header h1 {
@@ -240,8 +368,8 @@ body {
   background: var(--card-bg);
   border: 1px solid #242435;
   border-radius: 16px;
-  padding: 20px;
-  margin-bottom: 18px;
+  padding: 18px;
+  margin-bottom: 16px;
 }
 
 .ticket-banner {
@@ -267,12 +395,12 @@ body {
 
 input[type="text"] {
   width: 100%;
-  padding: 14px;
+  padding: 13px;
   border-radius: 10px;
   border: 1px solid #2e2e42;
   background: #0d0d14;
   color: #fff;
-  font-size: 1rem;
+  font-size: 0.95rem;
   margin: 10px 0 14px;
 }
 
@@ -283,10 +411,10 @@ input[type="text"]:focus {
 
 .btn {
   width: 100%;
-  padding: 14px;
+  padding: 13px;
   border: none;
   border-radius: 10px;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
   transition: 0.2s;
@@ -323,8 +451,8 @@ input[type="text"]:focus {
 }
 
 .status-msg {
-  margin-top: 12px;
-  font-size: 0.9rem;
+  margin-top: 8px;
+  font-size: 0.82rem;
   text-align: center;
   color: var(--secondary);
 }
